@@ -2,14 +2,14 @@ name: Task2 Terraform
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, task]
     paths:
       - "Task2Advanced/**"
-      - ".github/workflows/task2-terraform.yml"
+      - ".github/workflows/terraform.yml"
   pull_request:
     paths:
       - "Task2Advanced/**"
-      - ".github/workflows/task2-terraform.yml"
+      - ".github/workflows/terraform.yml"
   workflow_dispatch:
     inputs:
       action:
