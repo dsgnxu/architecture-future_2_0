@@ -1,0 +1,225 @@
+name: Task2 Terraform
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "Task2Advanced/**"
+      - ".github/workflows/task2-terraform.yml"
+  pull_request:
+    paths:
+      - "Task2Advanced/**"
+      - ".github/workflows/task2-terraform.yml"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "plan или apply"
+        required: true
+        default: "plan"
+        type: choice
+        options:
+          - plan
+          - apply
+
+env:
+  TF_WORKING_DIR: Task2Advanced/envs/dev
+  TF_VERSION: "1.9.8"
+
+jobs:
+  plan:
+    name: terraform plan
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'pull_request' ||
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'plan')
+    defaults:
+      run:
+        working-directory: ${{ env.TF_WORKING_DIR }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Prepare backend.hcl
+        env:
+          TF_BACKEND_BUCKET: ${{ secrets.TF_BACKEND_BUCKET }}
+          TF_BACKEND_KEY: ${{ secrets.TF_BACKEND_KEY }}
+        run: |
+          set -euo pipefail
+          cat > backend.hcl <<EOF
+          bucket = "${TF_BACKEND_BUCKET}"
+          key    = "${TF_BACKEND_KEY:-task2/dev/terraform.tfstate}"
+          region = "ru-central1"
+          endpoints = {
+            s3 = "https://storage.yandexcloud.net"
+          }
+          workspace_key_prefix        = "workspaces"
+          skip_region_validation      = true
+          skip_credentials_validation = true
+          skip_requesting_account_id  = true
+          skip_s3_checksum            = true
+          skip_metadata_api_check     = true
+          use_path_style              = true
+          EOF
+
+      - name: Prepare tfvars
+        env:
+          SUBNET_ID: ${{ secrets.TF_VAR_subnet_id }}
+          SSH_PUBLIC_KEY: ${{ secrets.TF_VAR_ssh_public_key }}
+        run: |
+          set -euo pipefail
+          cat > dev.ci.tfvars <<EOF
+          vm_name       = "future20-dev-vm"
+          zone          = "ru-central1-a"
+          cores         = 2
+          memory        = 2
+          core_fraction = 20
+          disk_size     = 20
+          disk_type     = "network-hdd"
+          image_family  = "ubuntu-2204-lts"
+          nat           = true
+          ssh_user      = "ubuntu"
+          subnet_id      = "${SUBNET_ID}"
+          ssh_public_key = "${SSH_PUBLIC_KEY}"
+          labels = {
+            env     = "dev"
+            project = "future-2-0"
+            managed = "terraform"
+            task    = "task2"
+          }
+          EOF
+
+      - name: Terraform Init
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: terraform init -input=false -backend-config=backend.hcl
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Terraform Plan
+        env:
+          YC_TOKEN: ${{ secrets.YC_TOKEN }}
+          YC_CLOUD_ID: ${{ secrets.YC_CLOUD_ID }}
+          YC_FOLDER_ID: ${{ secrets.YC_FOLDER_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          terraform plan \
+            -input=false \
+            -var-file=dev.ci.tfvars \
+            -out=tfplan
+
+      - name: Upload plan artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan
+          path: ${{ env.TF_WORKING_DIR }}/tfplan
+          if-no-files-found: error
+          retention-days: 5
+
+  apply:
+    name: terraform apply
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'apply'
+    environment: production
+    defaults:
+      run:
+        working-directory: ${{ env.TF_WORKING_DIR }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Prepare backend.hcl
+        env:
+          TF_BACKEND_BUCKET: ${{ secrets.TF_BACKEND_BUCKET }}
+          TF_BACKEND_KEY: ${{ secrets.TF_BACKEND_KEY }}
+        run: |
+          set -euo pipefail
+          cat > backend.hcl <<EOF
+          bucket = "${TF_BACKEND_BUCKET}"
+          key    = "${TF_BACKEND_KEY:-task2/dev/terraform.tfstate}"
+          region = "ru-central1"
+          endpoints = {
+            s3 = "https://storage.yandexcloud.net"
+          }
+          workspace_key_prefix        = "workspaces"
+          skip_region_validation      = true
+          skip_credentials_validation = true
+          skip_requesting_account_id  = true
+          skip_s3_checksum            = true
+          skip_metadata_api_check     = true
+          use_path_style              = true
+          EOF
+
+      - name: Prepare tfvars
+        env:
+          SUBNET_ID: ${{ secrets.TF_VAR_subnet_id }}
+          SSH_PUBLIC_KEY: ${{ secrets.TF_VAR_ssh_public_key }}
+        run: |
+          set -euo pipefail
+          cat > dev.ci.tfvars <<EOF
+          vm_name       = "future20-dev-vm"
+          zone          = "ru-central1-a"
+          cores         = 2
+          memory        = 2
+          core_fraction = 20
+          disk_size     = 20
+          disk_type     = "network-hdd"
+          image_family  = "ubuntu-2204-lts"
+          nat           = true
+          ssh_user      = "ubuntu"
+          subnet_id      = "${SUBNET_ID}"
+          ssh_public_key = "${SSH_PUBLIC_KEY}"
+          labels = {
+            env     = "dev"
+            project = "future-2-0"
+            managed = "terraform"
+            task    = "task2"
+          }
+          EOF
+
+      - name: Terraform Init
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: terraform init -input=false -backend-config=backend.hcl
+
+      - name: Terraform Plan
+        env:
+          YC_TOKEN: ${{ secrets.YC_TOKEN }}
+          YC_CLOUD_ID: ${{ secrets.YC_CLOUD_ID }}
+          YC_FOLDER_ID: ${{ secrets.YC_FOLDER_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          terraform plan \
+            -input=false \
+            -var-file=dev.ci.tfvars \
+            -out=tfplan
+
+      - name: Terraform Apply
+        env:
+          YC_TOKEN: ${{ secrets.YC_TOKEN }}
+          YC_CLOUD_ID: ${{ secrets.YC_CLOUD_ID }}
+          YC_FOLDER_ID: ${{ secrets.YC_FOLDER_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: terraform apply -input=false -auto-approve tfplan
