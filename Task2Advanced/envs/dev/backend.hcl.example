@@ -1,0 +1,22 @@
+bucket = "future20-tfstate-dsgnxu"
+key    = "task2/dev/terraform.tfstate"
+region = "ru-central1"
+
+endpoints = {
+  s3 = "https://storage.yandexcloud.net"
+}
+
+# Yandex Object Storage некорректно обрабатывает дефолтный префикс "env:"
+workspace_key_prefix = "workspaces"
+
+skip_region_validation      = true
+skip_credentials_validation = true
+skip_requesting_account_id  = true
+skip_s3_checksum            = true
+skip_metadata_api_check     = true
+use_path_style              = true
+
+# Не коммитьте access_key / secret_key сюда.
+# Задайте их через окружение:
+#   export AWS_ACCESS_KEY_ID="<static_access_key>"
+#   export AWS_SECRET_ACCESS_KEY="<static_secret_key>"

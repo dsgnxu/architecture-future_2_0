@@ -1,0 +1,21 @@
+vm_name       = "future20-task2-dev-vm"
+zone          = "ru-central1-a"
+cores         = 2
+memory        = 2
+core_fraction = 20
+disk_size     = 20
+disk_type     = "network-hdd"
+image_family  = "ubuntu-2204-lts"
+nat           = true
+ssh_user      = "ubuntu"
+
+# Подставьте реальные значения или передайте через TF_VAR_*
+subnet_id      = "e9bxxxxxxxxxxxxxxxxxxxxxxx"
+ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIREPLACE_WITH_YOUR_PUBLIC_KEY user@host"
+
+labels = {
+  env     = "dev"
+  project = "future-2-0"
+  managed = "terraform"
+  task    = "task2"
+}
